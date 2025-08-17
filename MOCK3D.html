@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gravitational Simulator</title>
+    <style>
+        /* --- General Setup --- */
+        body { 
+            margin: 0; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #0d0d12;
+            color: #fff; 
+            overflow: hidden; 
+        }
+        canvas { 
+            display: block; 
+        }
+
+        /* --- Collapsible Sidebar --- */
+        #sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 340px;
+            height: 100vh;
+            background: rgba(18, 18, 22, 0.95);
+            backdrop-filter: blur(8px);
+            border-right: 1px solid #333;
+            transform: translateX(-100%);
+            transition: transform 0.3s ease-in-out;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+        }
+        #sidebar.open {
+            transform: translateX(0);
+        }
+
+        /* --- Sidebar Toggle Button --- */
+        #sidebar-toggle {
+            position: fixed;
+            top: 15px;
+            left: 15px;
+            width: 40px;
+            height: 40px;
+            background: rgba(30, 30, 30, 0.8);
+            color: #fff;
+            border: 1px solid #444;
+            border-radius: 5px;
+            cursor: pointer;
+            z-index: 101;
+            font-size: 24px;
+            line-height: 40px;
+            text-align: center;
+            transition: left 0.3s ease-in-out;
+        }
+        #sidebar.open + #sidebar-toggle {
+            left: 355px; /* sidebar width + 15px */
+        }
+        
+        /* --- Sidebar Content Styling --- */
+        .sidebar-content {
+            padding: 20px;
+            overflow-y: auto;
+        }
+        .sidebar-section {
+            margin-bottom: 25px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 15px;
+        }
+        .sidebar-section:last-child {
+            border-bottom: none;
+        }
+        h3 { 
+            margin-top: 0; 
+            color: #00aaff;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+        label { 
+            display: grid;
+            grid-template-columns: 1fr 100px;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        .toggle-label {
+            display: flex;
+            align-items: center;
+            grid-template-columns: none;
+            cursor: pointer;
+        }
+        input[type="checkbox"] {
+            margin-right: 10px;
+            width: auto;
+        }
+        input[type="number"], input[type="range"], select { 
+            background: #333;
+            border: 1px solid #555;
+            color: #fff;
+            padding: 8px;
+            border-radius: 3px;
+            width: 100%;
+            box-sizing: border-box; /* Important for padding */
+        }
+        label > input { /* Target inputs that are direct children of labels */
+             width: 90%;
+             padding: 5px;
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            background-color: #00aaff;
+            border: none;
+            color: white;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        button:hover {
+            background-color: #0088cc;
+        }
+        .vec-group { margin: 10px 0 10px 15px; }
+
+        /* --- Live Data "Labels" Styling --- */
+        #object-list {
+            max-height: 30vh;
+            overflow-y: auto;
+            padding-right: 10px;
+        }
+        .object-card {
+            background: rgba(40, 40, 45, 0.8);
+            border-left: 4px solid #fff;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            position: relative;
+        }
+        .object-card h4 {
+            margin: 0 0 8px 0;
+            display: flex;
+            align-items: center;
+        }
+        .object-card p {
+            margin: 4px 0;
+            display: flex;
+            justify-content: space-between;
+        }
+        .object-card span {
+            font-weight: bold;
+            color: #ddd;
+        }
+        .delete-btn {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            width: 20px;
+            height: 20px;
+            background: #662222;
+            border: none;
+            color: #fff;
+            border-radius: 50%;
+            cursor: pointer;
+            line-height: 20px;
+            text-align: center;
+            font-weight: bold;
+            padding: 0;
+            margin: 0;
+        }
+        .delete-btn:hover { background: #aa2222; }
+    </style>
+</head>
+<body>
+    
+    <div id="sidebar">
+        <div class="sidebar-content">
+            <div class="sidebar-section">
+                <h3>Presets</h3>
+                <select id="preset-select">
+                    <option value="">Select a Preset...</option>
+                </select>
+                <button id="loadPresetBtn">Load Preset</button>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>Add New Body</h3>
+                <label>Mass: <input type="number" id="mass" value="1000"></label>
+                <label>Density: <input type="number" id="density" value="1"></label>
+                
+                <p style="margin-bottom: 0;">Position:</p>
+                <div class="vec-group">
+                    <label>X: <input type="number" id="x_coord" value="0"></label>
+                    <label>Y: <input type="number" id="y_coord" value="50"></label>
+                    <label>Z: <input type="number" id="z_coord" value="0"></label>
+                </div>
+                
+                <p style="margin-bottom: 0;">Velocity:</p>
+                <div class="vec-group">
+                    <label>Vx: <input type="number" id="vx_coord" value="15"></label>
+                    <label>Vy: <input type="number" id="vy_coord" value="0"></label>
+                    <label>Vz: <input type="number" id="vz_coord" value="0"></label>
+                </div>
+        
+                <button id="addBodyBtn">Add Body</button>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>Controls</h3>
+                <label class="toggle-label">
+                    <input type="checkbox" id="collisionToggle" checked> Enable Collisions
+                </label>
+
+                <label for="timeScale">Sim Speed: <span id="timeScaleValue">1.0</span>x</label>
+                <input type="range" id="timeScale" min="0.1" max="5" step="0.1" value="1" style="width: 100%;">
+                
+                <button id="startPauseBtn">Start Simulation</button>
+                <button id="clearBtn" style="background-color: #aa2222;">Clear All</button>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>Live Object Data</h3>
+                <div id="object-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="sidebar-toggle">&#9776;</div>
+
+    <script type="importmap">
+        { "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- Basic Three.js Setup ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 5000);
+        camera.position.set(60, 60, 60);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+        const controls = new OrbitControls(camera, renderer.domElement);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.2));
+        const pointLight = new THREE.PointLight(0xffffff, 1.5, 0, 0);
+        scene.add(pointLight);
+        
+        // --- Visual Grid Overhaul ---
+        const gridColor = 0x444444;
+        const gridCenterColor = 0x888888;
+        const gridSize = 200;
+        const gridDivisions = 20;
+        const gridXZ = new THREE.GridHelper(gridSize, gridDivisions, gridCenterColor, gridColor);
+        scene.add(gridXZ);
+        const gridXY = new THREE.GridHelper(gridSize, gridDivisions, gridCenterColor, gridColor);
+        gridXY.rotation.x = Math.PI / 2;
+        scene.add(gridXY);
+        const gridYZ = new THREE.GridHelper(gridSize, gridDivisions, gridCenterColor, gridColor);
+        gridYZ.rotation.z = Math.PI / 2;
+        scene.add(gridYZ);
+
+        // --- Simulation Variables ---
+        let bodies = [];
+        let isSimulating = false;
+        let isCollisionEnabled = true;
+        const G = 6.67;
+        const clock = new THREE.Clock();
+        const MAX_TRAIL_POINTS = 500;
+        let timeScale = 1;
+        let nextBodyIndex = 1;
+
+        // --- UI Element References ---
+        const sidebar = document.getElementById('sidebar');
+        const sidebarToggle = document.getElementById('sidebar-toggle');
+        const objectList = document.getElementById('object-list');
+        const timeScaleSlider = document.getElementById('timeScale');
+        const timeScaleValue = document.getElementById('timeScaleValue');
+        const collisionToggle = document.getElementById('collisionToggle');
+        const presetSelect = document.getElementById('preset-select');
+        const loadPresetBtn = document.getElementById('loadPresetBtn');
+
+        // --- Event Listeners ---
+        document.getElementById('addBodyBtn').addEventListener('click', () => addBody());
+        document.getElementById('clearBtn').addEventListener('click', clearBodies);
+        document.getElementById('startPauseBtn').addEventListener('click', toggleSimulation);
+        sidebarToggle.addEventListener('click', () => sidebar.classList.toggle('open'));
+        timeScaleSlider.addEventListener('input', (e) => {
+            timeScale = parseFloat(e.target.value);
+            timeScaleValue.textContent = timeScale.toFixed(1);
+        });
+        collisionToggle.addEventListener('change', (e) => {
+            isCollisionEnabled = e.target.checked;
+        });
+        loadPresetBtn.addEventListener('click', loadPreset);
+
+        // --- NEW: Preset Definitions ---
+        const presets = [
+            {
+                name: "Simple Solar System",
+                bodies: [
+                    { mass: 10000, density: 10, pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(0, 0, 0) },
+                    { mass: 50, density: 1, pos: new THREE.Vector3(100, 0, 0), vel: new THREE.Vector3(0, 8.16, 0) }
+                ]
+            },
+            {
+                name: "Binary Star System",
+                bodies: [
+                    { mass: 5000, density: 8, pos: new THREE.Vector3(-40, 0, 0), vel: new THREE.Vector3(0, -4, 0) },
+                    { mass: 5000, density: 8, pos: new THREE.Vector3(40, 0, 0), vel: new THREE.Vector3(0, 4, 0) }
+                ]
+            },
+            {
+                name: "Figure-8 Orbit (3-Body)",
+                bodies: [
+                    { mass: 1000, density: 5, pos: new THREE.Vector3(-97, 24, 0), vel: new THREE.Vector3(25.9, 24.3, 0) },
+                    { mass: 1000, density: 5, pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(-51.8, -48.6, 0) },
+                    { mass: 1000, density: 5, pos: new THREE.Vector3(97, -24, 0), vel: new THREE.Vector3(25.9, 24.3, 0) }
+                ]
+            },
+            {
+                name: "Slingshot Maneuver",
+                bodies: [
+                    { mass: 20000, density: 20, pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(0, 0, 0) },
+                    { mass: 1, density: 1, pos: new THREE.Vector3(-150, -20, 0), vel: new THREE.Vector3(15, 0, 0) }
+                ]
+            }
+        ];
+
+        function populatePresetsDropdown() {
+            presets.forEach((preset, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = preset.name;
+                presetSelect.appendChild(option);
+            });
+        }
+        
+        function loadPreset() {
+            const selectedIndex = presetSelect.value;
+            if (selectedIndex === "") return;
+
+            clearBodies();
+            const preset = presets[selectedIndex];
+            preset.bodies.forEach(bodyData => {
+                addBody(bodyData.mass, bodyData.density, bodyData.pos.clone(), bodyData.vel.clone());
+            });
+        }
+
+        // Initialize presets dropdown on load
+        populatePresetsDropdown();
+
+        // --- Body Management Functions ---
+        function addBody(mass, density, pos, vel) {
+            const bodyMass = mass ?? parseFloat(document.getElementById('mass').value);
+            const bodyDensity = density ?? parseFloat(document.getElementById('density').value);
+            if (isNaN(bodyMass) || isNaN(bodyDensity) || bodyMass <= 0 || bodyDensity <= 0) {
+                console.error("Invalid mass or density. Must be positive numbers."); return;
+            }
+            const bodyPos = pos ?? new THREE.Vector3(
+                parseFloat(document.getElementById('x_coord').value) || 0,
+                parseFloat(document.getElementById('y_coord').value) || 0,
+                parseFloat(document.getElementById('z_coord').value) || 0
+            );
+            const bodyVel = vel ?? new THREE.Vector3(
+                parseFloat(document.getElementById('vx_coord').value) || 0,
+                parseFloat(document.getElementById('vy_coord').value) || 0,
+                parseFloat(document.getElementById('vz_coord').value) || 0
+            );
+            const bodyMaterial = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(Math.random(), 0.8, 0.5) });
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), bodyMaterial);
+            mesh.position.copy(bodyPos);
+            const volume = bodyMass / bodyDensity;
+            const radius = Math.cbrt((3 * volume) / (4 * Math.PI));
+            mesh.scale.setScalar(Math.max(0.5, radius));
+            scene.add(mesh);
+            const trailMaterial = new THREE.LineBasicMaterial({ color: bodyMaterial.color });
+            const trailGeometry = new THREE.BufferGeometry();
+            const trailPositions = new Float32Array(MAX_TRAIL_POINTS * 3);
+            trailGeometry.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+            const trail = new THREE.Line(trailGeometry, trailMaterial);
+            scene.add(trail);
+            const newBody = { 
+                id: THREE.MathUtils.generateUUID(), bodyNumber: nextBodyIndex++,
+                mass: bodyMass, density: bodyDensity, velocity: bodyVel, 
+                mesh, color: '#' + bodyMaterial.color.getHexString(),
+                force: new THREE.Vector3(), trail, trailIndex: 0
+            };
+            bodies.push(newBody);
+            createBodyCard(newBody);
+        }
+
+        function removeBody(bodyToRemove) {
+            scene.remove(bodyToRemove.mesh);
+            scene.remove(bodyToRemove.trail);
+            bodies = bodies.filter(body => body.id !== bodyToRemove.id);
+            const card = document.getElementById(`card-${bodyToRemove.id}`);
+            if (card) card.remove();
+        }
+
+        function createBodyCard(body) {
+            const card = document.createElement('div');
+            card.className = 'object-card'; card.id = `card-${body.id}`;
+            card.style.borderLeftColor = body.color;
+            card.innerHTML = `
+                <button class="delete-btn" data-id="${body.id}">X</button>
+                <h4>Body ${body.bodyNumber}</h4>
+                <p>Mass: <span id="mass-${body.id}">${body.mass.toExponential(2)}</span></p>
+                <p>Density: <span>${body.density.toFixed(2)}</span></p>
+                <p>Position: <span id="pos-${body.id}"></span></p>
+                <p>Velocity: <span id="vel-${body.id}"></span></p>
+            `;
+            objectList.appendChild(card);
+            card.querySelector('.delete-btn').addEventListener('click', (e) => {
+                const bodyToDelete = bodies.find(b => b.id === e.target.getAttribute('data-id'));
+                if (bodyToDelete) removeBody(bodyToDelete);
+            });
+        }
+        
+        function clearBodies() {
+            bodies.forEach(body => { scene.remove(body.mesh); scene.remove(body.trail); });
+            bodies.length = 0; objectList.innerHTML = ''; nextBodyIndex = 1; isSimulating = false;
+            document.getElementById('startPauseBtn').textContent = 'Start Simulation';
+        }
+
+        function toggleSimulation() {
+            if (bodies.length === 0) return; isSimulating = !isSimulating;
+            document.getElementById('startPauseBtn').textContent = isSimulating ? 'Pause Simulation' : 'Resume Simulation';
+            clock.getDelta();
+        }
+
+        function updateLabelsUI() {
+            for (const body of bodies) {
+                const pos = body.mesh.position; const vel = body.velocity;
+                const posEl = document.getElementById(`pos-${body.id}`); const velEl = document.getElementById(`vel-${body.id}`);
+                if (posEl) posEl.textContent = `(X:${pos.x.toFixed(1)}, Y:${pos.y.toFixed(1)}, Z:${pos.z.toFixed(1)})`;
+                if (velEl) velEl.textContent = `(X:${vel.x.toFixed(2)}, Y:${vel.y.toFixed(2)}, Z:${vel.z.toFixed(2)})`;
+            }
+        }
+
+        function updatePhysics(deltaTime) {
+            const dt = deltaTime * timeScale;
+            for (const bodyA of bodies) {
+                bodyA.force.set(0, 0, 0);
+                for (const bodyB of bodies) {
+                    if (bodyA.id === bodyB.id) continue;
+                    const direction = new THREE.Vector3().subVectors(bodyB.mesh.position, bodyA.mesh.position);
+                    const distanceSq = direction.lengthSq();
+                    if (distanceSq < 1) continue; 
+                    const forceMagnitude = (G * bodyA.mass * bodyB.mass) / distanceSq;
+                    bodyA.force.add(direction.normalize().multiplyScalar(forceMagnitude));
+                }
+            }
+            for (const body of bodies) {
+                const acceleration = new THREE.Vector3().copy(body.force).divideScalar(body.mass);
+                body.velocity.add(acceleration.multiplyScalar(dt));
+                body.mesh.position.add(body.velocity.clone().multiplyScalar(dt));
+            }
+            if (isCollisionEnabled) {
+                for (let i = 0; i < bodies.length; i++) {
+                    for (let j = i + 1; j < bodies.length; j++) {
+                        const bodyA = bodies[i]; const bodyB = bodies[j]; if (!bodyA || !bodyB) continue;
+                        const distance = bodyA.mesh.position.distanceTo(bodyB.mesh.position);
+                        const radiusA = bodyA.mesh.scale.x; const radiusB = bodyB.mesh.scale.x;
+                        if (distance < radiusA + radiusB) {
+                            const bigger = bodyA.mass > bodyB.mass ? bodyA : bodyB; const smaller = bodyA.mass > bodyB.mass ? bodyB : bodyA;
+                            const momentum1 = smaller.velocity.clone().multiplyScalar(smaller.mass);
+                            const momentum2 = bigger.velocity.clone().multiplyScalar(bigger.mass);
+                            const finalMomentum = new THREE.Vector3().addVectors(momentum1, momentum2);
+                            const finalMass = bigger.mass + smaller.mass;
+                            bigger.velocity = finalMomentum.divideScalar(finalMass); bigger.mass = finalMass;
+                            const finalVolume = bigger.mass / bigger.density;
+                            const finalRadius = Math.cbrt((3 * finalVolume) / (4 * Math.PI));
+                            bigger.mesh.scale.setScalar(Math.max(0.5, finalRadius));
+                            const massEl = document.getElementById(`mass-${bigger.id}`);
+                            if(massEl) massEl.textContent = bigger.mass.toExponential(2);
+                            removeBody(smaller); j--;
+                        }
+                    }
+                }
+            }
+        }
+        
+        function updateTrails() {
+            for (const body of bodies) {
+                const positions = body.trail.geometry.attributes.position.array; const index = body.trailIndex % MAX_TRAIL_POINTS;
+                positions[index * 3] = body.mesh.position.x; positions[index * 3 + 1] = body.mesh.position.y; positions[index * 3 + 2] = body.mesh.position.z;
+                if (body.trailIndex > MAX_TRAIL_POINTS) {
+                    const nextIndex = (index + 1) % MAX_TRAIL_POINTS;
+                    positions[nextIndex * 3] = body.mesh.position.x; positions[nextIndex * 3 + 1] = body.mesh.position.y; positions[nextIndex * 3 + 2] = body.mesh.position.z;
+                }
+                body.trail.geometry.setDrawRange(0, Math.min(body.trailIndex, MAX_TRAIL_POINTS));
+                body.trail.geometry.attributes.position.needsUpdate = true; body.trailIndex++;
+            }
+        }
+
+        let trailUpdateCounter = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+            const deltaTime = clock.getDelta();
+            if (isSimulating && bodies.length > 0) {
+                updatePhysics(deltaTime);
+                if(trailUpdateCounter++ % 2 === 0) { updateTrails(); }
+            }
+            updateLabelsUI(); controls.update(); renderer.render(scene, camera);
+        }
+        
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
